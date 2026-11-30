@@ -75,18 +75,7 @@ export function tryRoll(formula: string, options: RollOptions = {}): { outcome: 
 export function rollNode(node: Node, formula: string, options: RollOptions = {}): Outcome {
   const roller = new Roller(options);
   const total = roller.evaluate(node, 0);
-  const replaced: { start: number; end: number; text: string }[] = [];
-  for (const d of roller.dice) replaced.push({ start: d.node.start, end: d.node.end, text: d.display });
-  for (const n of roller.names) replaced.push(n);
-  replaced.sort((a, b) => a.start - b.start);
-  let breakdown = '';
-  let at = 0;
-  for (const r of replaced) {
-    if (r.start < at) continue;
-    breakdown += formula.slice(at, r.start) + r.text;
-    at = r.end;
-  }
-  breakdown += formula.slice(at);
+  const breakdown = compose(formula, roller);
 
   const plain = roller.dice.filter(
     (d) => d.node.conditions.length === 0 && (d.node.die.kind === 'range' || d.node.die.kind === 'list') && d.rolls.some((r) => r.kept),
@@ -103,13 +92,33 @@ export function rollNode(node: Node, formula: string, options: RollOptions = {})
   const allMin = extreme('min');
   return {
     total,
-    breakdown: breakdown.trim(),
+    breakdown,
     dice: roller.dice,
     allMax: allMax && !allMin,
     allMin: allMin && !allMax,
     notes: roller.notes,
     average: options.average === true,
   };
+}
+
+/** The formula as written, with each dice term and each name replaced by what it rolled. */
+function compose(formula: string, roller: Roller): string {
+  const replaced: { start: number; end: number; text: string; compound?: boolean }[] = [];
+  for (const d of roller.dice) replaced.push({ start: d.node.start, end: d.node.end, text: d.display });
+  for (const n of roller.names) replaced.push(n);
+  replaced.sort((a, b) => a.start - b.start);
+  const whole = formula.trim();
+  const first = formula.indexOf(whole);
+  let out = '';
+  let at = 0;
+  for (const r of replaced) {
+    if (r.start < at) continue;
+    // A saved formula with several parts keeps its precedence when it sits inside a bigger formula.
+    const alone = r.start <= first && r.end >= first + whole.length;
+    out += formula.slice(at, r.start) + (r.compound && !alone ? `(${r.text})` : r.text);
+    at = r.end;
+  }
+  return (out + formula.slice(at)).trim();
 }
 
 function faceBounds(die: Die): { min: number; max: number } {
@@ -129,7 +138,7 @@ function faceBounds(die: Die): { min: number; max: number } {
 
 class Roller {
   dice: DiceResult[] = [];
-  names: { start: number; end: number; text: string }[] = [];
+  names: { start: number; end: number; text: string; compound?: boolean }[] = [];
   notes: string[] = [];
   private rolled = 0;
   private random: () => number;
@@ -189,12 +198,16 @@ class Roller {
         if (e instanceof DiceSyntaxError) throw new RollError(`Saved formula "${node.name}": ${e.message}`);
         throw e;
       }
-      // Its dice are rolled but not listed: the breakdown shows the name's total.
+      // The breakdown shows the saved formula's own rolls, as if it had been typed in place.
       const sub = new Roller({ ...this.options, random: this.random });
       sub.rolled = this.rolled;
       value = sub.evaluate(inner, depth + 1);
       this.rolled = sub.rolled;
       this.notes.push(...sub.notes);
+      if (sub.dice.length > 0 || sub.names.length > 0) {
+        this.names.push({ start: node.start, end: node.end, text: compose(found, sub), compound: inner.type !== 'dice' });
+        return value;
+      }
     }
     this.names.push({ start: node.start, end: node.end, text: formatNumber(value) });
     return value;

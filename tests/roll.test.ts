@@ -317,7 +317,14 @@ test('names: note fields and saved formulas', () => {
   assert.equal(r.breakdown, '[10]+3');
   const alias = roll('attack', script(faces(20, 15)), { resolve });
   assert.equal(alias.total, 18);
-  assert.equal(alias.breakdown, '18');
+  assert.equal(alias.breakdown, '[15]+3');
+  // A saved formula shows its own dice, in brackets when it sits inside a bigger formula.
+  const nested = { ...fields, test: '(1d4)d6', dmg: '1d6+1' };
+  const inner = roll('test', script(faces(4, 2), faces(6, 4, 5)), { resolve: (n: string) => nested[n] });
+  assert.equal(inner.total, 9);
+  assert.equal(inner.breakdown, '[4, 5]');
+  const inside = roll('2*dmg', script(faces(6, 3)), { resolve: (n: string) => nested[n] });
+  assert.equal(inside.breakdown, '2*([3]+1)');
   assert.equal(roll('1d6*field + field', script(faces(6, 4)), { resolve }).total, 10);
   assert.deepEqual(tryRoll('loop', { resolve }), { error: '"loop" refers to itself.' });
   assert.match((tryRoll('broken', { resolve }) as { error: string }).error, /Saved formula "broken"/);
