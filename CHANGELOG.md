@@ -4,6 +4,10 @@ The release workflow uses the section named after the version being released
 as the release description, so every version needs one. `npm version <x.y.z>`
 renames the `Unreleased` heading below to that version.
 
+## 0.3.0
+
+- The interface is translated into Chinese, Japanese, Korean, Spanish, German, French, Brazilian Portuguese and Russian, following Obsidian's language setting.
+
 ## 0.2.1
 
 - A saved formula now shows its own dice in the result, so `dice: attack` reads `attack -> [12]+[3] -> 15` instead of only the total.

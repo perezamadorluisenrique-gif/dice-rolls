@@ -3,6 +3,7 @@
  * points at, how a table is read out of the note's text, and which row a roll
  * picks. Pure, so it runs under plain Node; main.ts reads the note and draws.
  */
+import { t } from './i18n.ts';
 
 export interface TableRoll {
   /** Link target of the note, without heading or block id; empty for this note. */
@@ -153,10 +154,10 @@ export function pickRow(table: Table, column: number | null, random: () => numbe
   if (table.die) {
     roll = Math.floor(random() * table.die.faces) + 1;
     index = table.die.ranges.findIndex(([lo, hi]) => roll! >= lo && roll! <= hi);
-    if (index < 0) return `No row covers a roll of ${roll}`;
+    if (index < 0) return t('table.noRow', { roll });
   } else index = Math.min(table.rows.length - 1, Math.floor(random() * table.rows.length));
   const cells = table.die ? table.rows[index].slice(1) : table.rows[index];
   if (column === null) return { roll, cells };
-  if (column > cells.length) return `The table has no column ${column}`;
+  if (column > cells.length) return t('table.noColumn', { column });
   return { roll, cells: [cells[column - 1]] };
 }
