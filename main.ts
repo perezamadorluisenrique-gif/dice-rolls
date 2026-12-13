@@ -22,6 +22,7 @@ import {
 } from 'obsidian';
 import type { MarkdownPostProcessorContext, WorkspaceLeaf } from 'obsidian';
 import { syntaxTree } from '@codemirror/language';
+import { t as tr } from './src/i18n.ts';
 import { Prec, RangeSetBuilder } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
@@ -124,35 +125,35 @@ export default class DiceRollsPlugin extends Plugin {
     this.registerEditorExtension(this.editorExtensions);
     this.registerMarkdownPostProcessor((el, ctx) => this.processReading(el, ctx));
     this.addSettingTab(new DiceRollsSettingTab(this.app, this));
-    this.addRibbonIcon('dices', 'Open roll history', () => void this.openHistory());
+    this.addRibbonIcon('dices', tr('command.openHistory'), () => void this.openHistory());
 
     this.addCommand({
       id: 'roll',
-      name: 'Roll dice…',
+      name: tr('command.roll'),
       icon: 'dices',
       callback: () => new RollModal(this.app, this, this.app.workspace.getActiveViewOfType(MarkdownView)?.editor ?? null).open(),
     });
     this.addCommand({
       id: 'open-history',
-      name: 'Open roll history',
+      name: tr('command.openHistory'),
       icon: 'history',
       callback: () => void this.openHistory(),
     });
     this.addCommand({
       id: 'insert-roll',
-      name: 'Insert inline dice roll',
+      name: tr('command.insertRoll'),
       icon: 'dice-5',
       editorCallback: (editor) => this.insertRoll(editor),
     });
     this.addCommand({
       id: 'write-dice-mod',
-      name: 'Write the results of dice-mod rolls in this note',
+      name: tr('command.writeMod'),
       icon: penIcon(),
       editorCallback: (editor, ctx) => this.writeAllMods(editor, ctx.file?.path ?? ''),
     });
     this.addCommand({
       id: 'reroll-note',
-      name: 'Reroll every dice roll in this note',
+      name: tr('command.rerollNote'),
       icon: 'refresh-cw',
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
@@ -326,8 +327,8 @@ export default class DiceRollsPlugin extends Plugin {
       if (this.settings.logNoteRolls) this.log(roll.formula, result.outcome, source || undefined);
     }
     if (changes.length > 0) editor.transaction({ changes });
-    if (changes.length === 0 && failed === 0) new Notice('This note has no dice-mod rolls.');
-    else if (failed > 0) new Notice(`${failed} dice-mod roll${failed === 1 ? '' : 's'} could not be rolled and stayed as they were.`);
+    if (changes.length === 0 && failed === 0) new Notice(tr('notice.noMod'));
+    else if (failed > 0) new Notice(tr('notice.modFailed', { count: failed }));
   }
 
   modOptions() {
@@ -354,19 +355,19 @@ export default class DiceRollsPlugin extends Plugin {
     if (roll.mod) {
       el.addClass('is-mod');
       result.setText(roll.formula);
-      setTooltip(el, `${roll.formula}\nClick to roll and write the result into the note`);
+      setTooltip(el, tr('tip.modRoll', { formula: roll.formula }));
       const check = tryParse(roll.formula, { defaultFaces: this.settings.defaultFaces });
       if ('error' in check) this.markError(el, result, content, check.error);
       this.onActivate(el, () => {
         const rolled = tryRoll(roll.formula, this.rollOptions(place.text, roll.average));
         if ('error' in rolled) {
-          new Notice(`Can't roll ${roll.formula}: ${rolled.error}`);
+          new Notice(tr('notice.cantRoll', { formula: roll.formula, error: rolled.error }));
           return;
         }
         if (!place.write) return;
         const replacement = modReplacement(roll, rolled.outcome, this.modOptions());
         void place.write(replacement).then((ok) => {
-          if (!ok) new Notice('The note changed; the dice-mod roll was not written.');
+          if (!ok) new Notice(tr('notice.noteChanged'));
           else if (this.settings.logNoteRolls) this.log(roll.formula, rolled.outcome, place.source || undefined);
         });
       });
@@ -404,7 +405,7 @@ export default class DiceRollsPlugin extends Plugin {
     this.onActivate(el, () => {
       const next = rollNow(false);
       if (typeof next === 'string') {
-        new Notice(`Can't roll ${roll.formula}: ${next}`);
+        new Notice(tr('notice.cantRoll', { formula: roll.formula, error: next }));
         return;
       }
       this.shown.set(place.key, next);
@@ -434,7 +435,7 @@ export default class DiceRollsPlugin extends Plugin {
       el.find('.dice-rolls-button')?.remove();
       result.empty();
       result.setText(content);
-      setTooltip(el, `Can't roll: ${error}`);
+      setTooltip(el, tr('tip.cantRoll', { error }));
     };
     const draw = async (pick: Pick) => {
       el.removeClass('is-error');
@@ -443,7 +444,7 @@ export default class DiceRollsPlugin extends Plugin {
         const holder = result.createSpan({ cls: 'dice-rolls-table-cell' });
         await MarkdownRenderer.render(this.app, cell, holder, place.source, owner);
       }
-      setTooltip(el, pick.roll === null ? 'Click to roll again' : `Rolled ${pick.roll}\nClick to roll again`);
+      setTooltip(el, pick.roll === null ? tr('tip.rollAgain') : tr('tip.rolled', { roll: pick.roll }));
     };
     const roll = async (fresh: boolean) => {
       const remembered = fresh ? undefined : this.tableShown.get(place.key);
@@ -451,9 +452,9 @@ export default class DiceRollsPlugin extends Plugin {
       const file = table.note
         ? this.app.metadataCache.getFirstLinkpathDest(table.note, place.source)
         : this.app.vault.getAbstractFileByPath(place.source);
-      if (!(file instanceof TFile)) return fail(`The note "${table.note}" was not found`);
+      if (!(file instanceof TFile)) return fail(tr('table.noNote', { name: table.note }));
       const found = findTable(await this.app.vault.cachedRead(file), table.section);
-      if (!found) return fail(table.section ? `No table at "${table.section.name}"` : 'The note has no table');
+      if (!found) return fail(table.section ? tr('table.noTableAt', { name: table.section.name }) : tr('table.noTable'));
       const pick = pickRow(found, table.column, Math.random);
       if (typeof pick === 'string') return fail(pick);
       this.tableShown.set(place.key, pick);
@@ -473,7 +474,7 @@ export default class DiceRollsPlugin extends Plugin {
     el.addClass('is-error');
     el.find('.dice-rolls-button')?.remove();
     result.setText(content);
-    setTooltip(el, `Can't roll: ${error}`);
+    setTooltip(el, tr('tip.cantRoll', { error }));
   }
 
   /** Click or Enter/Space; the editor must not move the cursor into the code on mousedown. */
@@ -693,10 +694,10 @@ class RollModal extends Modal {
 
   onOpen() {
     const { contentEl } = this;
-    this.titleEl.setText('Roll dice');
+    this.titleEl.setText(tr('dialog.title'));
     contentEl.addClass('dice-rolls-modal');
 
-    const input = contentEl.createEl('input', { type: 'text', cls: 'dice-rolls-input', attr: { placeholder: '2d6+3', 'aria-label': 'Formula', spellcheck: 'false' } });
+    const input = contentEl.createEl('input', { type: 'text', cls: 'dice-rolls-input', attr: { placeholder: '2d6+3', 'aria-label': tr('dialog.formula'), spellcheck: 'false' } });
     input.value = this.formula;
     const status = contentEl.createDiv({ cls: 'dice-rolls-status' });
     const quick = contentEl.createDiv({ cls: 'dice-rolls-quick' });
@@ -708,7 +709,7 @@ class RollModal extends Modal {
         input.focus();
       });
     }
-    const clear = quick.createEl('button', { cls: 'dice-rolls-clear', attr: { 'aria-label': 'Clear the formula' } });
+    const clear = quick.createEl('button', { cls: 'dice-rolls-clear', attr: { 'aria-label': tr('dialog.clear') } });
     setIcon(clear, 'x');
     clear.addEventListener('click', () => {
       input.value = '';
@@ -719,7 +720,7 @@ class RollModal extends Modal {
     const recent = recentFormulas(this.plugin.history, 8);
     if (recent.length > 0) {
       const row = contentEl.createDiv({ cls: 'dice-rolls-recent' });
-      row.createSpan({ text: 'Recent:', cls: 'dice-rolls-label' });
+      row.createSpan({ text: tr('dialog.recent'), cls: 'dice-rolls-label' });
       for (const f of recent) {
         const b = row.createEl('button', { text: f });
         b.addEventListener('click', () => {
@@ -733,13 +734,13 @@ class RollModal extends Modal {
     const buttons = new Setting(contentEl);
     buttons.addButton((b) =>
       b
-        .setButtonText('Roll')
+        .setButtonText(tr('dialog.roll'))
         .setCta()
         .onClick(() => doRoll()),
     );
     if (this.editor) {
       buttons.addButton((b) =>
-        b.setButtonText('Insert roll').onClick(() => {
+        b.setButtonText(tr('dialog.insertRoll')).onClick(() => {
           const f = input.value.trim();
           if (f === '' || 'error' in tryParse(f, { defaultFaces: this.plugin.settings.defaultFaces })) {
             validate();
@@ -749,7 +750,7 @@ class RollModal extends Modal {
         }),
       );
       buttons.addButton((b) =>
-        b.setButtonText('Insert result').onClick(() => {
+        b.setButtonText(tr('dialog.insertResult')).onClick(() => {
           if (!this.last) doRoll();
           if (this.last) this.insert(totalText(NO_FLAGS, this.last, this.plugin.display()));
         }),
@@ -760,7 +761,7 @@ class RollModal extends Modal {
       const f = input.value.trim();
       status.removeClass('is-error');
       if (f === '') {
-        status.setText('Type a formula such as 2d6+3, 4d6dl1 or 1d20kh1+5.');
+        status.setText(tr('dialog.hintEmpty'));
         return;
       }
       const parsed = tryParse(f, { defaultFaces: this.plugin.settings.defaultFaces });
@@ -768,7 +769,7 @@ class RollModal extends Modal {
         status.setText(parsed.error);
         status.addClass('is-error');
       } else {
-        status.setText('Enter to roll.');
+        status.setText(tr('dialog.hintReady'));
       }
     };
 
@@ -846,7 +847,7 @@ class HistoryView extends ItemView {
   }
 
   getDisplayText(): string {
-    return 'Roll history';
+    return tr('view.title');
   }
 
   getIcon(): string {
@@ -859,15 +860,15 @@ class HistoryView extends ItemView {
     contentEl.addClass('dice-rolls-history');
 
     const form = contentEl.createDiv({ cls: 'dice-rolls-history-form' });
-    const input = form.createEl('input', { type: 'text', cls: 'dice-rolls-input', attr: { placeholder: '2d6+3', 'aria-label': 'Formula', spellcheck: 'false' } });
+    const input = form.createEl('input', { type: 'text', cls: 'dice-rolls-input', attr: { placeholder: '2d6+3', 'aria-label': tr('dialog.formula'), spellcheck: 'false' } });
     this.input = input;
-    const go = form.createEl('button', { cls: 'mod-cta', text: 'Roll' });
+    const go = form.createEl('button', { cls: 'mod-cta', text: tr('dialog.roll') });
     const roll = () => {
       const f = input.value.trim();
       if (f === '') return;
       const rolled = this.plugin.rollTyped(f);
       if ('error' in rolled) {
-        new Notice(`Can't roll ${f}: ${rolled.error}`);
+        new Notice(tr('notice.cantRoll', { formula: f, error: rolled.error }));
         return;
       }
       this.plugin.log(f, rolled.outcome);
@@ -882,13 +883,13 @@ class HistoryView extends ItemView {
 
     const quick = contentEl.createDiv({ cls: 'dice-rolls-quick' });
     for (const faces of QUICK_DICE) {
-      const b = quick.createEl('button', { text: `d${faces}`, attr: { 'aria-label': `Roll 1d${faces}` } });
+      const b = quick.createEl('button', { text: `d${faces}`, attr: { 'aria-label': tr('dialog.rollDie', { faces }) } });
       b.addEventListener('click', () => {
         const rolled = this.plugin.rollTyped(`1d${faces}`);
         if ('outcome' in rolled) this.plugin.log(`1d${faces}`, rolled.outcome);
       });
     }
-    const clear = quick.createEl('button', { cls: 'dice-rolls-clear', attr: { 'aria-label': 'Clear the history' } });
+    const clear = quick.createEl('button', { cls: 'dice-rolls-clear', attr: { 'aria-label': tr('view.clear') } });
     setIcon(clear, 'trash-2');
     clear.addEventListener('click', () => void this.plugin.clearHistory());
 
@@ -908,7 +909,7 @@ class HistoryView extends ItemView {
     if (!list) return;
     list.empty();
     if (this.plugin.history.length === 0) {
-      list.createDiv({ cls: 'dice-rolls-empty', text: 'No rolls yet. Click a dice roll in a note, or roll one above.' });
+      list.createDiv({ cls: 'dice-rolls-empty', text: tr('view.empty') });
       return;
     }
     const now = Date.now();
@@ -930,24 +931,24 @@ class HistoryView extends ItemView {
         });
       }
       const actions = row.createDiv({ cls: 'dice-rolls-actions' });
-      const again = actions.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': 'Roll again' } });
+      const again = actions.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': tr('view.again') } });
       setIcon(again, 'rotate-ccw');
       again.addEventListener('click', () => {
         const rolled = this.plugin.rollTyped(entry.formula);
-        if ('error' in rolled) new Notice(`Can't roll ${entry.formula}: ${rolled.error}`);
+        if ('error' in rolled) new Notice(tr('notice.cantRoll', { formula: entry.formula, error: rolled.error }));
         else this.plugin.log(entry.formula, rolled.outcome, entry.source);
       });
-      const edit = actions.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': 'Edit the formula' } });
+      const edit = actions.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': tr('view.edit') } });
       setIcon(edit, 'pencil');
       edit.addEventListener('click', () => {
         if (!this.input) return;
         this.input.value = entry.formula;
         this.input.focus();
       });
-      const copy = actions.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': 'Copy the result' } });
+      const copy = actions.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': tr('view.copy') } });
       setIcon(copy, 'copy');
       copy.addEventListener('click', () => {
-        void navigator.clipboard.writeText(`${entry.formula} → ${entry.breakdown} → ${entry.total}`).then(() => new Notice('Copied.'));
+        void navigator.clipboard.writeText(`${entry.formula} → ${entry.breakdown} → ${entry.total}`).then(() => new Notice(tr('notice.copied')));
       });
     }
   }
@@ -957,25 +958,25 @@ class HistoryView extends ItemView {
 
 /** Names and descriptions shared by the declarative tab (1.13+) and the older one. */
 const TEXT = {
-  notes: 'Rolls in notes',
-  showButton: { name: 'Show a dice button', desc: 'Next to each result. Override one roll with |dice or |nodice.' },
-  showFormula: { name: 'Show the formula with the result', desc: 'Such as 2d6+3 → [3, 4]+3 → 10. Override one roll with |form or |noform.' },
-  rounding: { name: 'Rounding', desc: 'For results with decimals, such as 1d6/4. Override one roll with |round, |ceil, |floor or |noround.' },
-  signed: { name: 'Plus sign on positive results', desc: 'Shows +3 instead of 3. Override one roll with |signed.' },
-  defaultFaces: { name: 'Faces of a die written without them', desc: 'What 3d rolls. The default, 100, matches Dice Roller.' },
-  mod: 'Rolls that write into the note',
-  modFormula: { name: 'Write the formula and the dice', desc: 'A dice-mod roll writes 2d6+3 -> [3, 4]+3 -> 10 instead of 10. Override one roll with |form or |noform.' },
-  escapeMod: { name: 'Escape Markdown', desc: 'Writes \\[3, 4\\] so the dice do not read as a link.' },
-  history: 'History',
-  logNoteRolls: { name: 'Add rolls from notes', desc: 'Clicking a roll in a note adds it to the history. Rolls from the dialog and the history view are always added.' },
-  historySize: { name: 'Rolls to keep', desc: 'Older rolls are dropped.' },
-  formulas: 'Saved formulas',
-  formulasDesc: 'Use a name in place of a formula, alone (dice: attack) or inside one (dice: attack + 2).',
-  addFormula: 'Add formula',
-  legacy: { name: 'Import from Dice Roller', desc: 'Copies the saved formulas of Dice Roller in this vault. Formulas with the same name are replaced.' },
+  notes: tr('setting.notes'),
+  showButton: { name: tr('setting.showButton.name'), desc: tr('setting.showButton.desc') },
+  showFormula: { name: tr('setting.showFormula.name'), desc: tr('setting.showFormula.desc') },
+  rounding: { name: tr('setting.rounding.name'), desc: tr('setting.rounding.desc') },
+  signed: { name: tr('setting.signed.name'), desc: tr('setting.signed.desc') },
+  defaultFaces: { name: tr('setting.defaultFaces.name'), desc: tr('setting.defaultFaces.desc') },
+  mod: tr('setting.mod'),
+  modFormula: { name: tr('setting.modFormula.name'), desc: tr('setting.modFormula.desc') },
+  escapeMod: { name: tr('setting.escapeMod.name'), desc: tr('setting.escapeMod.desc') },
+  history: tr('setting.history'),
+  logNoteRolls: { name: tr('setting.logNoteRolls.name'), desc: tr('setting.logNoteRolls.desc') },
+  historySize: { name: tr('setting.historySize.name'), desc: tr('setting.historySize.desc') },
+  formulas: tr('setting.formulas'),
+  formulasDesc: tr('setting.formulasDesc'),
+  addFormula: tr('setting.addFormula'),
+  legacy: { name: tr('setting.legacy.name'), desc: tr('setting.legacy.desc') },
 };
 
-const ROUNDING_OPTIONS: Record<Rounding, string> = { none: 'Two decimals', round: 'Round', up: 'Round up', down: 'Round down' };
+const ROUNDING_OPTIONS: Record<Rounding, string> = { none: tr('setting.rounding.none'), round: tr('setting.rounding.round'), up: tr('setting.rounding.up'), down: tr('setting.rounding.down') };
 
 type ControlKey = 'showButton' | 'showFormula' | 'rounding' | 'signed' | 'defaultFaces' | 'modFormula' | 'escapeMod' | 'logNoteRolls' | 'historySize';
 
@@ -1037,7 +1038,7 @@ class DiceRollsSettingTab extends PluginSettingTab {
               key: 'historySize',
               min: 0,
               defaultValue: DEFAULT_SETTINGS.historySize,
-              validate: (v: number) => (Number.isInteger(v) && v >= 0 ? undefined : 'A whole number of 0 or more.'),
+              validate: (v: number) => (Number.isInteger(v) && v >= 0 ? undefined : tr('setting.historySize.invalid')),
             },
           },
         ],
@@ -1134,7 +1135,7 @@ class DiceRollsSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName(TEXT.legacy.name)
       .setDesc(TEXT.legacy.desc)
-      .addButton((b) => b.setButtonText('Import').onClick(() => void this.importLegacy()));
+      .addButton((b) => b.setButtonText(tr('setting.import')).onClick(() => void this.importLegacy()));
   }
 
   /** One saved formula: its name, and its formula to edit in place. */
@@ -1169,12 +1170,12 @@ class DiceRollsSettingTab extends PluginSettingTab {
     }
     const found = Object.entries(readLegacyFormulas(raw)).filter(([name]) => validAlias(name));
     if (found.length === 0) {
-      new Notice('No saved formulas from Dice Roller were found in this vault.');
+      new Notice(tr('notice.noLegacy'));
       return;
     }
     for (const [name, formula] of found) this.plugin.settings.formulas[name] = formula;
     this.saveAndRedraw();
-    new Notice(`Imported ${found.length} formula${found.length === 1 ? '' : 's'}.`);
+    new Notice(tr('notice.imported', { count: found.length }));
   }
 
   private saveAndRedraw(): void {
@@ -1207,21 +1208,21 @@ class FormulaModal extends Modal {
     let formula = '';
     const error = this.contentEl.createDiv({ cls: 'dice-rolls-status' });
     new Setting(this.contentEl)
-      .setName('Name')
-      .setDesc('One word, such as attack or fireball.')
+      .setName(tr('formula.name'))
+      .setDesc(tr('formula.nameDesc'))
       .addText((t) => t.onChange((v) => (name = v.trim())));
     new Setting(this.contentEl)
-      .setName('Formula')
-      .setDesc('Such as 1d20+5.')
+      .setName(tr('dialog.formula'))
+      .setDesc(tr('formula.formulaDesc'))
       .addText((t) => t.onChange((v) => (formula = v.trim())));
     new Setting(this.contentEl).addButton((b) =>
       b
-        .setButtonText('Add')
+        .setButtonText(tr('formula.add'))
         .setCta()
         .onClick(() => {
           error.addClass('is-error');
           if (!validAlias(name)) {
-            error.setText('The name must be one word that does not read as dice.');
+            error.setText(tr('formula.badName'));
             return;
           }
           const parsed = tryParse(formula, { defaultFaces: this.settings.defaultFaces });

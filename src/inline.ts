@@ -2,6 +2,7 @@
  * Inline code such as `dice: 2d6+3|noform`: which codes are rolls, their
  * flags, where they sit in a note, and the text a `dice-mod:` code becomes.
  */
+import { t } from './i18n.ts';
 import { formatTotal } from './roll.ts';
 import type { Outcome, Rounding } from './roll.ts';
 
@@ -245,8 +246,8 @@ export function totalText(roll: Pick<InlineRoll, 'rounding' | 'signed'>, outcome
 
 /** The tooltip: the formula, then how it rolled. */
 export function tooltipText(roll: InlineRoll, outcome: Outcome | null, defaults: DisplayOptions): string {
-  if (!outcome) return `${roll.formula}\nClick to roll`;
-  const detail = `${outcome.average ? 'average: ' : ''}${outcome.breakdown}`;
+  if (!outcome) return t('tip.click', { formula: roll.formula });
+  const detail = `${outcome.average ? t('tip.average', { breakdown: outcome.breakdown }) : outcome.breakdown}`;
   const lines = [roll.formula, roll.text !== null ? `${totalText(roll, outcome, defaults)} = ${detail}` : detail];
   if (outcome.notes.length > 0) lines.push(outcome.notes.join(', '));
   return lines.join('\n');

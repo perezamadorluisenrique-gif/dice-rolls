@@ -15,6 +15,8 @@ over a result to see the formula and every die rolled. Put the cursor inside a
 roll to edit its formula. A roll keeps its result while you edit around it;
 it changes only when you click it.
 
+**Interface languages:** English, 简体中文, 日本語, 한국어, Español, Deutsch, Français, Português (Brasil) and Русский, following Obsidian's language setting. A translation that reads wrong? [Open an issue](https://github.com/perezamadorluisenrique-gif/dice-rolls/issues/new/choose) with the text and what it should say.
+
 ## Coming from Dice Roller
 
 This plugin reads the dice formulas of

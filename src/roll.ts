@@ -2,6 +2,7 @@
  * Rolls a parsed formula. The random source is injected, so tests can script
  * every die; `Math.random` is the default.
  */
+import { t } from './i18n.ts';
 import { DiceSyntaxError, parseFormula } from './notation.ts';
 import type { Condition, Die, Modifier, Node, ParseOptions } from './notation.ts';
 
@@ -168,7 +169,7 @@ class Roller {
           case '*':
             return a * b;
           case '/':
-            if (b === 0) throw new RollError('Division by zero.');
+            if (b === 0) throw new RollError(t('error.divZero'));
             return a / b;
           case '^':
             return Math.pow(a, b);
@@ -180,22 +181,22 @@ class Roller {
       case 'dice':
         return this.diceTerm(node, depth, true);
     }
-    throw new RollError('Unknown formula part.');
+    throw new RollError(t('error.unknownPart'));
   }
 
   private name(node: Extract<Node, { type: 'name' }>, depth: number): number {
     const found = this.options.resolve?.(node.name);
-    if (found === undefined) throw new RollError(`"${node.name}" is not a saved formula or a number field of this note.`);
+    if (found === undefined) throw new RollError(t('error.unknownName', { name: node.name }));
     let value: number;
     if (typeof found === 'number') {
       value = found;
     } else {
-      if (depth >= MAX_ALIAS_DEPTH) throw new RollError(`"${node.name}" refers to itself.`);
+      if (depth >= MAX_ALIAS_DEPTH) throw new RollError(t('error.selfRef', { name: node.name }));
       let inner: Node;
       try {
         inner = parseFormula(found, this.options);
       } catch (e) {
-        if (e instanceof DiceSyntaxError) throw new RollError(`Saved formula "${node.name}": ${e.message}`);
+        if (e instanceof DiceSyntaxError) throw new RollError(t('error.savedFormula', { name: node.name, message: e.message }));
         throw e;
       }
       // The breakdown shows the saved formula's own rolls, as if it had been typed in place.
@@ -214,7 +215,7 @@ class Roller {
   }
 
   private face(die: Die): number {
-    if (++this.rolled > MAX_DICE) throw new RollError(`That is more than ${MAX_DICE} dice.`);
+    if (++this.rolled > MAX_DICE) throw new RollError(t('error.tooManyDice', { max: MAX_DICE }));
     const r = this.random();
     switch (die.kind) {
       case 'range':
@@ -252,7 +253,7 @@ class Roller {
     if (node.count) count = Math.trunc(this.evaluate(node.count, depth));
     const sign = count < 0 ? -1 : 1;
     count = Math.abs(count);
-    if (count > MAX_DICE) throw new RollError(`That is more than ${MAX_DICE} dice.`);
+    if (count > MAX_DICE) throw new RollError(t('error.tooManyDice', { max: MAX_DICE }));
     const die = node.die;
     let rolls: DieRoll[];
     let display: string;
@@ -268,7 +269,7 @@ class Roller {
           continue;
         }
         const digits = die.digits.map((d) => {
-          if (++this.rolled > MAX_DICE) throw new RollError(`That is more than ${MAX_DICE} dice.`);
+          if (++this.rolled > MAX_DICE) throw new RollError(t('error.tooManyDice', { max: MAX_DICE }));
           return 1 + Math.floor(this.random() * d);
         });
         rolls.push(roll(Number(digits.join(''))));
@@ -285,7 +286,7 @@ class Roller {
         const doubles = new Set([a, b, s]).size < 3;
         if (doubles) {
           rolls[2].marks = 'S';
-          if (record) this.notes.push(`${s} Stunt Points`);
+          if (record) this.notes.push(t('result.stuntPoints', { points: s }));
         }
         display = `[${a}, ${b}], ${s}${doubles ? 'S' : ''}`;
       }
